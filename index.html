@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#152535">
+  <meta name="description" content="Replay a failed automation, inspect the retry, and verify that the task stays single.">
+  <title>Automation Replay</title>
+  <script defer src="replay.js"></script>
+  <style>
+    :root { color-scheme: light; font: 16px/1.55 system-ui, sans-serif; color: #1c2b3b; background: #eef2f6; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    .wrap { width: min(100% - 2rem, 58rem); margin-inline: auto; }
+    header { background: #152535; color: #f6f9fc; padding-block: clamp(1.8rem, 5vw, 3.4rem); }
+    header p { max-width: 54ch; color: #d2dee9; margin: .55rem 0 0; }
+    main { padding-block: 1.45rem 2rem; }
+    h1, h2, h3 { margin: 0; line-height: 1.15; text-wrap: balance; }
+    h1 { font-size: clamp(2.1rem, 6vw, 4rem); letter-spacing: -.055em; }
+    h2 { font-size: 1.25rem; }
+    h3 { font-size: 1.05rem; }
+    p { margin: .5rem 0; }
+    code, pre { font: .92rem/1.55 ui-monospace, Consolas, monospace; }
+    pre { margin: .7rem 0 0; padding: .75rem; background: #edf3f8; border-radius: .45rem; overflow: auto; }
+    a { color: #174c7d; text-underline-offset: .17em; }
+    a:hover { text-decoration-thickness: .15em; }
+    :focus-visible { outline: 3px solid #a14605; outline-offset: 3px; }
+    .skip { position: absolute; top: .45rem; left: .45rem; background: white; padding: .5rem; transform: translateY(-160%); }
+    .skip:focus { transform: none; }
+    .workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); gap: .85rem; }
+    .panel, .attempt { background: white; border: 1px solid #b9c8d7; border-radius: .55rem; padding: .95rem; min-width: 0; }
+    .actions { display: flex; flex-wrap: wrap; gap: .5rem; margin: .8rem 0; }
+    button { border: 1px solid #225582; border-radius: .4rem; padding: .52rem .72rem; font: inherit; font-weight: 650; background: #225582; color: white; cursor: pointer; touch-action: manipulation; }
+    button:hover:enabled { background: #173f65; color: white; }
+    button.secondary { color: #225582; background: white; }
+    button:disabled { border-color: #a4b5c5; background: #e9eff5; color: #41576c; cursor: default; }
+    .totals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .45rem; margin: .9rem 0 0; }
+    .totals div { background: #edf3f8; padding: .48rem; border-radius: .4rem; }
+    dt, footer { color: #425568; font-size: .85rem; }
+    dd { margin: 0; font-size: 1.45rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .history { margin-top: 1rem; }
+    .runs { list-style: none; padding: 0; margin: .65rem 0; display: grid; gap: .6rem; }
+    .steps { padding-inline-start: 1.35rem; margin: .45rem 0 0; }
+    .steps li { padding-block: .12rem; }
+    .failed { color: #9d311e; }
+    .completed { color: #1b6549; }
+    .skipped { color: #415974; }
+    footer { margin-top: 1.2rem; }
+    @media (max-width: 44rem) { .workspace { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to demo</a>
+  <header>
+    <div class="wrap">
+      <h1>Automation Replay</h1>
+      <p>Retry a failed workflow and see which steps run again. Try it with a sample form submission.</p>
+    </div>
+  </header>
+  <main id="main" class="wrap" tabindex="-1">
+    <noscript><p>Enable JavaScript to run the demo in this browser.</p></noscript>
+    <div class="workspace">
+      <section class="panel" aria-labelledby="event-heading">
+        <h2 id="event-heading">Incoming event</h2>
+        <pre><code id="event">Loading the sample event…</code></pre>
+      </section>
+      <section class="panel" aria-labelledby="demo-heading">
+        <h2 id="demo-heading">Five-minute demo</h2>
+        <ol>
+          <li>Run the sample. It creates a task, then the notification service fails.</li>
+          <li>Replay the same event. Watch the notification succeed and the task count stay at one.</li>
+        </ol>
+        <div class="actions">
+          <button type="button" id="start">Run sample</button>
+          <button type="button" id="replay" disabled>Replay event</button>
+          <button type="button" class="secondary" id="reset" disabled>Reset demo</button>
+        </div>
+        <p id="message" role="status">Ready to run the sample.</p>
+        <dl class="totals">
+          <div><dt>Tasks</dt><dd id="tasks">0</dd></div>
+          <div><dt>Notifications</dt><dd id="notifications">0</dd></div>
+          <div><dt>Notification attempts</dt><dd id="attempts">0</dd></div>
+        </dl>
+      </section>
+    </div>
+    <section class="history" aria-labelledby="log-heading">
+      <h2 id="log-heading">Run history</h2>
+      <ol class="runs" id="runs"></ol>
+    </section>
+    <footer>Tasks and notifications are simulated in your browser. <a href="https://github.com/LMohammedZeeshan/automation-replay">Source and local demo</a></footer>
+  </main>
+  <script>
+    window.addEventListener('DOMContentLoaded', () => {
+      const { sampleEvent, createDemoState, runDemo } = window.AutomationReplay;
+      const start = document.querySelector('#start');
+      const replay = document.querySelector('#replay');
+      const reset = document.querySelector('#reset');
+      const runs = document.querySelector('#runs');
+      const message = document.querySelector('#message');
+      const tasks = document.querySelector('#tasks');
+      const notifications = document.querySelector('#notifications');
+      const attempts = document.querySelector('#attempts');
+      document.querySelector('#event').textContent = JSON.stringify(sampleEvent, null, 2);
+      let state = createDemoState();
+      let runNumber = 0;
+
+      function updateCounts() {
+        tasks.textContent = state.tasks.length;
+        notifications.textContent = state.notifications.length;
+        attempts.textContent = state.notificationAttempts;
+      }
+
+      async function run() {
+        const focused = document.activeElement;
+        start.disabled = replay.disabled = reset.disabled = true;
+        try {
+          const result = await runDemo(state);
+          const entry = document.createElement('li');
+          entry.className = 'attempt';
+          const title = document.createElement('h3');
+          title.textContent = (++runNumber === 1 ? 'First run' : 'Replay ' + (runNumber - 1)) +
+            (result.ok ? ' · completed' : ' · stopped');
+          const steps = document.createElement('ul');
+          steps.className = 'steps';
+          for (const { id, status, detail } of result.trace) {
+            const step = document.createElement('li');
+            const outcome = document.createElement('strong');
+            outcome.className = status;
+            outcome.textContent = status;
+            step.append(id + ' · ', outcome);
+            if (detail) step.append(' · ' + detail);
+            steps.append(step);
+          }
+          entry.append(title, steps);
+          runs.append(entry);
+          updateCounts();
+          if (!result.ok) message.textContent = 'Notification failed. The task was saved. Replay this event to retry.';
+          else if (result.trace.every(step => step.status === 'skipped')) message.textContent = 'Both steps were already complete. The task and notification counts stayed at one.';
+          else message.textContent = 'Replay succeeded. The original task was skipped and the notification was sent.';
+        } catch (error) {
+          message.textContent = 'Could not run the demo. Reset it and try again.';
+        } finally {
+          replay.disabled = reset.disabled = false;
+          if (focused === start || focused === replay) replay.focus();
+        }
+      }
+
+      start.addEventListener('click', run);
+      replay.addEventListener('click', run);
+      reset.addEventListener('click', () => {
+        state = createDemoState();
+        runNumber = 0;
+        runs.replaceChildren();
+        updateCounts();
+        message.textContent = 'Ready to run the sample.';
+        start.disabled = false;
+        replay.disabled = reset.disabled = true;
+        start.focus();
+      });
+    });
+  </script>
+</body>
+</html>
