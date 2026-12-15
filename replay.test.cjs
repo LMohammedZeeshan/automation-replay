@@ -82,3 +82,17 @@ test('invalid step IDs fail before a handler runs', async () => {
     completed: new Set(), saveCheckpoint() {},
   }), /unique IDs/);
 });
+
+test('validates an empty slot before running any workflow step', async () => {
+  let runs = 0;
+  const steps = [{ id: 'first', run() { runs++; } }];
+  steps.length = 2;
+  await assert.rejects(replay({
+    workflowId: 'intake',
+    event: { id: 'event-1' },
+    steps,
+    completed: new Set(),
+    saveCheckpoint() {},
+  }), /Provide steps with unique IDs and run functions/);
+  assert.equal(runs, 0);
+});
