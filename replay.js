@@ -13,7 +13,7 @@
       throw new TypeError('Set a stable workflow ID and event ID.');
     }
     if (!Array.isArray(steps) || steps.length === 0 ||
-        steps.some(step => !validId(step?.id) || typeof step.run !== 'function') ||
+        Array.from(steps).some(step => !validId(step?.id) || typeof step.run !== 'function') ||
         new Set(steps.map(step => step.id)).size !== steps.length) {
       throw new TypeError('Provide steps with unique IDs and run functions.');
     }
